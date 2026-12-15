@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+:root {
+  /* DesignNXT 2026 Three-Color Palette */
+  --dn-blue: #0038a8;
+  --dn-blue-dark: #00277a;
+  --dn-orange: #f37021;
+  --dn-orange-hover: #d95d14;
+  --dn-white: #ffffff;
+
+  /* Core UI Surfaces & Ink */
+  --color-bg: #f4f7fc;
+  --color-card: #ffffff;
+  --color-primary: #0038a8;
+  --color-accent: #f37021;
+  --color-text: #0b1938;
+  --color-muted: #475569;
+  --color-border: #0038a8;
+
+  /* Typography */
+  --font-serif: 'Bodoni Moda', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
+}

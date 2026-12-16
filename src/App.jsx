@@ -145,7 +145,7 @@ function BrandHeader({ activeStage, onSwitchStage }) {
 }
 
 /* ============================================================================
-   STAGE 01: INDUSTRY PARTNER REGISTRATION & ON-SCREEN QR GATE PASS
+   STAGE 01: INDUSTRY PARTNER REGISTRATION & LIVE-VERIFIED QR GATE PASS
    ============================================================================ */
 function StageOneRegistrationView({
   issuedBadge,
@@ -156,7 +156,82 @@ function StageOneRegistrationView({
   const [regForm, setRegForm] = useState(INITIAL_REG);
   const [isRegistering, setIsRegistering] = useState(false);
   const [regError, setRegError] = useState('');
+  const [verificationInfo, setVerificationInfo] = useState(() =>
+    issuedBadge?.checked_in
+      ? {
+          verified: true,
+          checkedInAt: issuedBadge.checked_in_at || null,
+          verifiedBy: issuedBadge.verified_by || 'Gate Volunteer',
+        }
+      : { verified: false, checkedInAt: null, verifiedBy: '' }
+  );
   const qrCanvasWrapperRef = useRef(null);
+
+  // Listen live (Supabase Realtime + 4s polling fallback) for volunteer gate approval
+  useEffect(() => {
+    if (!issuedBadge?.badge_code) {
+      setVerificationInfo({ verified: false, checkedInAt: null, verifiedBy: '' });
+      return;
+    }
+
+    let isMounted = true;
+
+    const applyVerifiedRow = (row) => {
+      if (!isMounted || !row?.checked_in) return;
+      setVerificationInfo({
+        verified: true,
+        checkedInAt: row.checked_in_at || new Date().toISOString(),
+        verifiedBy: row.verified_by || 'Gate Volunteer',
+      });
+      onBadgeIssued({
+        ...issuedBadge,
+        checked_in: true,
+        checked_in_at: row.checked_in_at,
+        verified_by: row.verified_by,
+      });
+    };
+
+    const checkVerificationStatus = async () => {
+      const { data } = await supabase
+        .from('recruiter_registrations')
+        .select('checked_in, checked_in_at, verified_by')
+        .eq('badge_code', issuedBadge.badge_code)
+        .maybeSingle();
+
+      if (data?.checked_in) {
+        applyVerifiedRow(data);
+      }
+    };
+
+    // Immediate check + 4-second polling fallback for mobile browsers
+    checkVerificationStatus();
+    const pollInterval = setInterval(checkVerificationStatus, 4000);
+
+    // Instant push update via Supabase Realtime
+    const channel = supabase
+      .channel(`badge-verify-${issuedBadge.badge_code}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'recruiter_registrations',
+          filter: `badge_code=eq.${issuedBadge.badge_code}`,
+        },
+        (payload) => {
+          if (payload.new?.checked_in) {
+            applyVerifiedRow(payload.new);
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      isMounted = false;
+      clearInterval(pollInterval);
+      supabase.removeChannel(channel);
+    };
+  }, [issuedBadge?.badge_code]);
 
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
@@ -179,6 +254,7 @@ function StageOneRegistrationView({
 
       if (dbError) throw dbError;
 
+      setVerificationInfo({ verified: false, checkedInAt: null, verifiedBy: '' });
       onBadgeIssued(cleanRecord);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
@@ -254,19 +330,38 @@ function StageOneRegistrationView({
     'w-full rounded-xl border-2 border-white/25 bg-[#0038A8]/65 text-white placeholder-white/50 px-3.5 py-2.5 text-sm focus:border-[#F37021] focus:outline-none transition-colors';
 
   if (issuedBadge) {
+    const isVerified = verificationInfo.verified;
+
     return (
-      <div className="rounded-2xl overflow-hidden bg-white border-2 border-[#F37021] text-[#0b1938] shadow-xl text-center">
+      <div
+        className={`rounded-2xl overflow-hidden bg-white border-2 ${
+          isVerified ? 'border-emerald-600' : 'border-[#F37021]'
+        } text-[#0b1938] shadow-xl text-center transition-colors`}
+      >
         <div className="bg-[#002266] text-white py-7 px-6 border-b-2 border-[#F37021]">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F37021] text-white text-xs font-bold uppercase tracking-wider mb-3">
+          <div
+            className={`inline-flex items-center gap-2 px-3 py-1 rounded-full ${
+              isVerified ? 'bg-emerald-600' : 'bg-[#F37021]'
+            } text-white text-xs font-bold uppercase tracking-wider mb-3`}
+          >
             <CheckCircle2 className="w-4 h-4" />
-            Stage 01 Complete • Pass Ready
+            {isVerified ? 'Entry Approved • Welcome Inside' : 'Stage 01 Complete • Pass Ready'}
           </div>
           <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-white">
             Your Digital Gate Pass
           </h1>
           <p className="text-xs text-white/80 mt-1.5 max-w-md mx-auto">
-            Show this QR code to a volunteer at the entrance for approval. Once inside, tap{' '}
-            <strong>Stage 02: Student Feedback</strong> below.
+            {isVerified ? (
+              <>
+                Your pass has been verified at the gate. Tap{' '}
+                <strong>Stage 02: Student Feedback</strong> below while exploring portfolios.
+              </>
+            ) : (
+              <>
+                Show this QR code to a volunteer at the entrance for approval. Once inside, tap{' '}
+                <strong>Stage 02: Student Feedback</strong> below.
+              </>
+            )}
           </p>
         </div>
 
@@ -280,22 +375,53 @@ function StageOneRegistrationView({
             </p>
           </div>
 
-          {/* Scannable QR Code Frame */}
-          <div
-            ref={qrCanvasWrapperRef}
-            className="inline-flex flex-col items-center p-5 rounded-2xl border-2 border-[#0038A8] bg-white shadow-xs"
-          >
-            <QRCodeCanvas
-              value={issuedBadge.badge_code}
-              size={210}
-              bgColor="#ffffff"
-              fgColor="#002266"
-              level="H"
-            />
-            <span className="mt-3 px-4 py-1 rounded-lg bg-[#0038A8] text-white font-mono text-sm font-bold tracking-widest">
-              {issuedBadge.badge_code}
-            </span>
-          </div>
+          {isVerified ? (
+            /* Replaces QR Code with "Status: Verified" once volunteer approves entry */
+            <div className="max-w-xs mx-auto p-6 rounded-2xl border-2 border-emerald-600 bg-emerald-50 space-y-3 shadow-xs">
+              <div className="w-16 h-16 mx-auto rounded-full bg-emerald-600 text-white flex items-center justify-center">
+                <ShieldCheck className="w-9 h-9" />
+              </div>
+
+              <div className="space-y-1">
+                <p className="text-xl font-extrabold tracking-wide text-emerald-900">
+                  Status: Verified
+                </p>
+                {verificationInfo.checkedInAt && (
+                  <p className="text-xs font-medium text-emerald-800">
+                    Approved at{' '}
+                    {new Date(verificationInfo.checkedInAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </p>
+                )}
+              </div>
+
+              <span className="inline-block px-4 py-1 rounded-lg bg-emerald-700 text-white font-mono text-xs font-bold tracking-widest">
+                {issuedBadge.badge_code}
+              </span>
+            </div>
+          ) : (
+            /* Scannable QR Code Frame (before gate verification) */
+            <div
+              ref={qrCanvasWrapperRef}
+              className="inline-flex flex-col items-center p-5 rounded-2xl border-2 border-[#0038A8] bg-white shadow-xs"
+            >
+              <QRCodeCanvas
+                value={issuedBadge.badge_code}
+                size={210}
+                bgColor="#ffffff"
+                fgColor="#002266"
+                level="H"
+              />
+              <span className="mt-3 px-4 py-1 rounded-lg bg-[#0038A8] text-white font-mono text-sm font-bold tracking-widest">
+                {issuedBadge.badge_code}
+              </span>
+              <span className="mt-2 text-[11px] font-semibold text-slate-500">
+                Status: Awaiting Gate Scan...
+              </span>
+            </div>
+          )}
 
           <div className="flex flex-col items-center gap-3 pt-2">
             <button
@@ -307,19 +433,22 @@ function StageOneRegistrationView({
               <ArrowRight className="w-4 h-4" />
             </button>
 
-            <button
-              type="button"
-              onClick={handleDownloadBadgePng}
-              className="w-full sm:w-80 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#0038A8] bg-white hover:bg-[#0038A8] text-[#0038A8] hover:text-white px-5 py-2.5 text-xs font-bold tracking-widest uppercase transition-colors cursor-pointer"
-            >
-              <Download className="w-4 h-4" />
-              Save Pass Image (PNG)
-            </button>
+            {!isVerified && (
+              <button
+                type="button"
+                onClick={handleDownloadBadgePng}
+                className="w-full sm:w-80 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#0038A8] bg-white hover:bg-[#0038A8] text-[#0038A8] hover:text-white px-5 py-2.5 text-xs font-bold tracking-widest uppercase transition-colors cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                Save Pass Image (PNG)
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => {
                 onResetBadge();
+                setVerificationInfo({ verified: false, checkedInAt: null, verifiedBy: '' });
                 setRegForm(INITIAL_REG);
               }}
               className="text-xs font-semibold text-slate-500 hover:text-[#0038A8] underline pt-1 cursor-pointer"
@@ -348,7 +477,7 @@ function StageOneRegistrationView({
               Industry Partner Registration
             </h1>
             <p className="text-xs mt-1 text-white/75">
-              
+              Fill in your details to generate your instant DesignNXT 2026 entry QR badge.
             </p>
           </div>
           <QrCode className="w-9 h-9 text-[#F37021] shrink-0" />
@@ -584,7 +713,7 @@ function GateScannerView() {
       setScanState({
         status: 'approved',
         visitor: updated,
-        message: 'Entry approved & visitor details logged in database!',
+        message: 'Entry approved & visitor pass updated to Status: Verified!',
       });
       setManualCode('');
       fetchStatsAndRecent();

@@ -84,7 +84,7 @@ function PosterGeometricBackground() {
   );
 }
 
-function BrandHeader({ activeStage, onSwitchStage }) {
+function BrandHeader({ activeStage, isVerified, onSwitchStage }) {
   const [imgError, setImgError] = useState(false);
 
   return (
@@ -99,7 +99,7 @@ function BrandHeader({ activeStage, onSwitchStage }) {
       ) : (
         <div className="px-7 py-4 rounded-xl border-2 border-white/85 bg-[#002266]/85 backdrop-blur-xs text-center shadow-md">
           <div className="flex items-baseline justify-center gap-2">
-            <span className="text-2xl sm:text-3xl font-extrabold tracking-widest uppercase text-white">
+            <span className="font-editorial text-2xl sm:text-3xl font-extrabold tracking-widest uppercase text-white">
               DESIGN<span className="text-[#F37021]">NXT</span>
             </span>
             <span className="text-xs sm:text-sm font-bold tracking-wider bg-[#F37021] text-white px-2 py-0.5 rounded">
@@ -112,7 +112,7 @@ function BrandHeader({ activeStage, onSwitchStage }) {
         </div>
       )}
 
-      {/* Two-Stage Recruiter Stepper (hidden when volunteer is on #gate) */}
+      {/* Two-Stage Stepper (Stage 02 stays hidden until gate verification) */}
       {activeStage !== 'gate' && (
         <nav className="inline-flex items-center gap-1.5 bg-[#001B52]/95 border border-white/25 p-1.5 rounded-xl shadow-md">
           <button
@@ -127,17 +127,19 @@ function BrandHeader({ activeStage, onSwitchStage }) {
             Stage 01 • Entry Pass
           </button>
 
-          <button
-            type="button"
-            onClick={() => onSwitchStage('feedback', '#feedback')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold tracking-wide transition-colors cursor-pointer ${
-              activeStage === 'feedback'
-                ? 'bg-[#F37021] text-white'
-                : 'text-white/80 hover:text-white hover:bg-white/10'
-            }`}
-          >
-            Stage 02 • Student Feedback
-          </button>
+          {isVerified && (
+            <button
+              type="button"
+              onClick={() => onSwitchStage('feedback', '#feedback')}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold tracking-wide transition-colors cursor-pointer ${
+                activeStage === 'feedback'
+                  ? 'bg-[#F37021] text-white'
+                  : 'text-white/80 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              Stage 02 • Student Feedback
+            </button>
+          )}
         </nav>
       )}
     </header>
@@ -203,11 +205,9 @@ function StageOneRegistrationView({
       }
     };
 
-    // Immediate check + 4-second polling fallback for mobile browsers
     checkVerificationStatus();
     const pollInterval = setInterval(checkVerificationStatus, 4000);
 
-    // Instant push update via Supabase Realtime
     const channel = supabase
       .channel(`badge-verify-${issuedBadge.badge_code}`)
       .on(
@@ -316,10 +316,6 @@ function StageOneRegistrationView({
     ctx.font = 'bold 26px monospace';
     ctx.fillText(issuedBadge.badge_code, card.width / 2, 750);
 
-    ctx.fillStyle = '#64748b';
-    ctx.font = '16px sans-serif';
-    ctx.fillText('Present this QR pass to the volunteer at the entry gate', card.width / 2, 810);
-
     const link = document.createElement('a');
     link.download = `DesignNXT_2026_Pass_${issuedBadge.badge_code}.png`;
     link.href = card.toDataURL('image/png');
@@ -345,24 +341,11 @@ function StageOneRegistrationView({
             } text-white text-xs font-bold uppercase tracking-wider mb-3`}
           >
             <CheckCircle2 className="w-4 h-4" />
-            {isVerified ? 'Entry Approved • Welcome Inside' : 'Stage 01 Complete • Pass Ready'}
+            {isVerified ? 'Entry Approved' : 'Stage 01 • Pass Ready'}
           </div>
           <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-white">
             Your Digital Gate Pass
           </h1>
-          <p className="text-xs text-white/80 mt-1.5 max-w-md mx-auto">
-            {isVerified ? (
-              <>
-                 {' '}
-                <strong></strong> 
-              </>
-            ) : (
-              <>
-                Show this QR code to a volunteer at the entrance for approval. Once inside, tap{' '}
-                <strong>Stage 02: Student Feedback</strong> below.
-              </>
-            )}
-          </p>
         </div>
 
         <div className="p-7 sm:p-9 space-y-6 bg-white">
@@ -424,14 +407,17 @@ function StageOneRegistrationView({
           )}
 
           <div className="flex flex-col items-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onProceedToFeedback}
-              className="w-full sm:w-80 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#F37021] bg-[#F37021] hover:bg-[#d95d14] px-5 py-3.5 text-xs font-bold tracking-widest uppercase text-white transition-colors cursor-pointer"
-            >
-              Stage 02: Student Feedback
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            {/* Stage 02 button appears ONLY after volunteer verification */}
+            {isVerified && (
+              <button
+                type="button"
+                onClick={onProceedToFeedback}
+                className="w-full sm:w-80 inline-flex items-center justify-center gap-2 rounded-xl border-2 border-[#F37021] bg-[#F37021] hover:bg-[#d95d14] px-5 py-3.5 text-xs font-bold tracking-widest uppercase text-white transition-colors cursor-pointer"
+              >
+                Stage 02: Student Feedback
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
 
             {!isVerified && (
               <button
@@ -476,9 +462,6 @@ function StageOneRegistrationView({
             <h1 className="font-editorial text-2xl sm:text-3xl font-bold tracking-tight text-white">
               Industry Partner Registration
             </h1>
-            <p className="text-xs mt-1 text-white/75">
-              
-            </p>
           </div>
           <QrCode className="w-9 h-9 text-[#F37021] shrink-0" />
         </div>
@@ -587,7 +570,6 @@ function GateScannerView() {
 
   const [scanning, setScanning] = useState(false);
   const [manualCode, setManualCode] = useState('');
-  // status: 'pending_approval' | 'approved' | 'already' | 'camera_error' | 'invalid'
   const [scanState, setScanState] = useState(null);
   const [isApproving, setIsApproving] = useState(false);
 
@@ -795,9 +777,6 @@ function GateScannerView() {
         <div className="p-6 bg-[#002266] text-white border-b-2 border-[#F37021] text-center">
           <Lock className="w-8 h-8 text-[#F37021] mx-auto mb-2" />
           <h1 className="font-editorial text-2xl font-bold">Volunteer Gate Access</h1>
-          <p className="text-xs text-white/75 mt-1">
-            Enter the event gate PIN to scan & approve visitor passes.
-          </p>
         </div>
 
         <div className="p-6 space-y-4">
@@ -851,9 +830,6 @@ function GateScannerView() {
               <ShieldCheck className="w-6 h-6 text-[#F37021]" />
               Volunteer Gate Verification
             </h1>
-            <p className="text-xs text-white/75 mt-0.5">
-              Scan visitor QR badge → verify details → approve entry.
-            </p>
           </div>
 
           <div className="bg-[#0038A8] border border-white/25 px-4 py-2 rounded-xl text-right">
@@ -1074,6 +1050,16 @@ export default function App() {
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const isVerified = Boolean(issuedBadge?.checked_in);
+
+  // Prevent accessing Stage 02 until gate verification is complete
+  useEffect(() => {
+    if (activeStage === 'feedback' && !isVerified) {
+      window.location.hash = '';
+      setActiveStage('register');
+    }
+  }, [activeStage, isVerified]);
+
   useEffect(() => {
     const onHashChange = () => setActiveStage(getInitialStage());
     window.addEventListener('hashchange', onHashChange);
@@ -1121,6 +1107,7 @@ export default function App() {
   }, [issuedBadge, client, submittedEntries]);
 
   const handleSwitchStage = (stageId, hash) => {
+    if (stageId === 'feedback' && !isVerified) return;
     window.location.hash = hash;
     setActiveStage(stageId);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1467,7 +1454,11 @@ export default function App() {
       <div className="w-full h-2 bg-[#F37021] relative z-10" />
 
       <div className="max-w-2xl mx-auto px-4 relative z-10">
-        <BrandHeader activeStage={activeStage} onSwitchStage={handleSwitchStage} />
+        <BrandHeader
+          activeStage={activeStage}
+          isVerified={isVerified}
+          onSwitchStage={handleSwitchStage}
+        />
 
         {activeStage === 'gate' ? (
           <GateScannerView />
@@ -1582,9 +1573,6 @@ export default function App() {
                     <h1 className="font-editorial text-2xl sm:text-3xl font-bold tracking-tight text-white">
                       {editingId ? 'Edit Student Feedback' : 'Feedback Form'}
                     </h1>
-                    <p className="text-xs mt-1 text-white/75">
-                      Share your evaluation for student portfolios and interview shortlisting.
-                    </p>
                   </div>
 
                   {editingId && (
@@ -1772,7 +1760,7 @@ export default function App() {
                           setEntry({ ...entry, studentName: '' });
                           setIsStudentDropdownOpen(true);
                         }}
-                        placeholder="Type student name to search (e.g. Aaryan, Siddharth, Tanvi)..."
+                        placeholder="Search student name..."
                         className={`${lightInputClass} pl-10 pr-9`}
                       />
                       {studentSearch && (
@@ -1795,7 +1783,7 @@ export default function App() {
                       <ul className="absolute z-30 mt-1.5 w-full max-h-60 overflow-y-auto rounded-xl border-2 border-[#0038A8] bg-white shadow-xl divide-y divide-slate-100">
                         {filteredStudents.length === 0 ? (
                           <li className="px-4 py-3 text-xs text-slate-500">
-                            No matching students found. Try clearing Category/Course or check spelling.
+                            No matching students found.
                           </li>
                         ) : (
                           filteredStudents.map((student) => {
@@ -2058,4 +2046,3 @@ export default function App() {
     </div>
   );
 }
-

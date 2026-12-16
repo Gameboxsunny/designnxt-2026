@@ -343,7 +343,7 @@ function StageOneRegistrationView({
               Stage 01 • Visitor Entry
             </span>
             <h1 className="font-editorial text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Recruiter Registration
+              Industry Partner Registration
             </h1>
             <p className="text-xs mt-1 text-white/75">
               Fill in your details to generate your instant DesignNXT 2026 entry QR badge.

@@ -18,12 +18,14 @@ import {
   UserCheck,
   AlertCircle,
   Lock,
+  Search,
+  X,
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { QRCodeCanvas } from 'qrcode.react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { supabase } from './lib/supabase';
-import { LABS, COURSES, STUDENTS } from './data/studentsData';
+import { CATEGORIES, COURSES, STUDENTS } from './data/studentsData';
 
 const STORAGE_KEY = 'designnxt_2026_session_v2';
 const VOLUNTEER_PIN = '2026';
@@ -36,7 +38,7 @@ const INITIAL_CLIENT = {
 };
 
 const INITIAL_FEEDBACK = {
-  lab: '',
+  category: '',
   course: '',
   studentName: '',
   feedback: '',
@@ -75,7 +77,7 @@ function PosterGeometricBackground() {
       >
         <polygon points="820,0 1440,0 1440,560 980,560 720,300" fill="#002266" opacity="0.72" />
         <polygon points="0,420 560,420 820,680 820,900 0,900" fill="#00287A" opacity="0.65" />
-        <line x1="720,300" y1="300" x2="1440" y2="300" stroke="#F37021" strokeWidth="1.5" opacity="0.35" />
+        <line x1="720" y1="300" x2="1440" y2="300" stroke="#F37021" strokeWidth="1.5" opacity="0.35" />
         <line x1="0" y1="420" x2="560" y2="420" stroke="#FFFFFF" strokeWidth="1" opacity="0.15" />
       </svg>
     </div>
@@ -143,7 +145,7 @@ function BrandHeader({ activeStage, onSwitchStage }) {
 }
 
 /* ============================================================================
-   STAGE 01: RECRUITER REGISTRATION & ON-SCREEN QR GATE PASS
+   STAGE 01: INDUSTRY PARTNER REGISTRATION & ON-SCREEN QR GATE PASS
    ============================================================================ */
 function StageOneRegistrationView({
   issuedBadge,
@@ -214,7 +216,7 @@ function StageOneRegistrationView({
 
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '600 18px sans-serif';
-    ctx.fillText('ÉCOLE INTUIT LAB • RECRUITER PASS', card.width / 2, 136);
+    ctx.fillText('ÉCOLE INTUIT LAB • INDUSTRY PARTNER PASS', card.width / 2, 136);
 
     ctx.fillStyle = '#0038A8';
     ctx.font = 'bold 36px sans-serif';
@@ -505,7 +507,6 @@ function GateScannerView() {
     }
   };
 
-  // Step A: Look up the scanned QR badge and display visitor details for volunteer approval
   const lookupBadgeCode = async (rawCode) => {
     const code = rawCode.trim().toUpperCase();
     if (!code || lookupLockRef.current) return;
@@ -562,7 +563,6 @@ function GateScannerView() {
     }
   };
 
-  // Step B: Volunteer explicitly approves entry -> updates Supabase database
   const handleApproveEntry = async () => {
     if (!scanState?.visitor) return;
     setIsApproving(true);
@@ -601,19 +601,17 @@ function GateScannerView() {
   const startCameraScanner = async () => {
     setScanState(null);
 
-    // Mobile browsers block camera access on plain http://192.168.x.x URLs
     if (!window.isSecureContext && window.location.hostname !== 'localhost') {
       setScanState({
         status: 'camera_error',
         message:
-          'Camera access requires HTTPS on mobile browsers. Open your Vercel HTTPS URL (or run npx localtunnel --port 5173), or use the manual badge lookup box below.',
+          'Camera access requires HTTPS on mobile browsers. Open your Vercel HTTPS URL or use the manual badge lookup box below.',
       });
       return;
     }
 
     setScanning(true);
 
-    // Wait one frame so #gate-qr-reader is visible and has non-zero dimensions
     await new Promise((resolve) => requestAnimationFrame(resolve));
 
     try {
@@ -633,7 +631,6 @@ function GateScannerView() {
           () => {}
         );
       } catch {
-        // Fallback if device has only a front/default camera (e.g., laptop webcam)
         const cameras = await Html5Qrcode.getCameras();
         if (!cameras || cameras.length === 0) {
           throw new Error('No camera detected on this device.');
@@ -670,7 +667,7 @@ function GateScannerView() {
           <Lock className="w-8 h-8 text-[#F37021] mx-auto mb-2" />
           <h1 className="font-editorial text-2xl font-bold">Volunteer Gate Access</h1>
           <p className="text-xs text-white/75 mt-1">
-            Enter the event gate PIN to scan & approve recruiter passes.
+            Enter the event gate PIN to scan & approve visitor passes.
           </p>
         </div>
 
@@ -726,7 +723,7 @@ function GateScannerView() {
               Volunteer Gate Verification
             </h1>
             <p className="text-xs text-white/75 mt-0.5">
-              Scan recruiter QR badge → verify details → approve entry.
+              Scan visitor QR badge → verify details → approve entry.
             </p>
           </div>
 
@@ -758,7 +755,7 @@ function GateScannerView() {
                 className="w-full sm:w-72 inline-flex items-center justify-center gap-2 rounded-xl bg-[#0038A8] hover:bg-[#002266] px-5 py-3.5 text-xs font-bold tracking-widest uppercase text-white transition-colors cursor-pointer"
               >
                 <ScanLine className="w-4 h-4 text-[#F37021]" />
-                Scan Recruiter QR Pass
+                Scan Visitor QR Pass
               </button>
             ) : (
               <button
@@ -933,6 +930,10 @@ export default function App() {
   const [entry, setEntry] = useState(INITIAL_FEEDBACK);
   const [hoverRating, setHoverRating] = useState(0);
 
+  const [studentSearch, setStudentSearch] = useState('');
+  const [isStudentDropdownOpen, setIsStudentDropdownOpen] = useState(false);
+  const studentPickerRef = useRef(null);
+
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState('');
   const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState('');
@@ -948,6 +949,19 @@ export default function App() {
     const onHashChange = () => setActiveStage(getInitialStage());
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (
+        studentPickerRef.current &&
+        !studentPickerRef.current.contains(event.target)
+      ) {
+        setIsStudentDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
   useEffect(() => {
@@ -993,13 +1007,26 @@ export default function App() {
     });
   };
 
+  const availableCourses = useMemo(() => {
+    if (entry.category === 'Post Graduates') return ['Post Graduates'];
+    if (entry.category === 'Year 4') {
+      return COURSES.filter((c) => c !== 'Post Graduates');
+    }
+    return COURSES;
+  }, [entry.category]);
+
   const filteredStudents = useMemo(() => {
+    const query = studentSearch.trim().toLowerCase();
     return STUDENTS.filter((s) => {
-      const matchesLab = !entry.lab || s.lab === entry.lab;
+      const matchesCategory = !entry.category || s.category === entry.category;
       const matchesCourse = !entry.course || s.course === entry.course;
-      return matchesLab && matchesCourse;
+      const matchesQuery =
+        !query ||
+        s.name.toLowerCase().includes(query) ||
+        s.course.toLowerCase().includes(query);
+      return matchesCategory && matchesCourse && matchesQuery;
     });
-  }, [entry.lab, entry.course]);
+  }, [entry.category, entry.course, studentSearch]);
 
   const handlePhotoChange = (e) => {
     const file = e.target.files?.[0];
@@ -1011,13 +1038,15 @@ export default function App() {
   const handleEditEntry = (item) => {
     setEditingId(item.id);
     setEntry({
-      lab: item.lab,
+      category: item.category || item.lab || '',
       course: item.course,
       studentName: item.studentName,
       feedback: item.feedback,
       overallRating: item.overallRating,
       callForInterview: item.callForInterview,
     });
+    setStudentSearch(item.studentName || '');
+    setIsStudentDropdownOpen(false);
     setPhotoFile(null);
     setUploadedPhotoUrl(item.photoUrl || '');
     setPhotoPreview(item.photoUrl || '');
@@ -1029,6 +1058,8 @@ export default function App() {
   const handleStartNewStudent = () => {
     setEditingId(null);
     setEntry(INITIAL_FEEDBACK);
+    setStudentSearch('');
+    setIsStudentDropdownOpen(false);
     setPhotoFile(null);
     setPhotoPreview('');
     setUploadedPhotoUrl('');
@@ -1069,7 +1100,7 @@ export default function App() {
     try {
       const doc = new jsPDF();
       doc.setFontSize(18);
-      doc.text('DesignNXT 2026 - Recruiter Feedback Summary', 14, 22);
+      doc.text('DesignNXT 2026 - Student Feedback Summary', 14, 22);
 
       doc.setFontSize(12);
       doc.setFont(undefined, 'bold');
@@ -1136,9 +1167,10 @@ export default function App() {
           doc.text(`${idx + 1}. ${item.studentName}`, 14, y);
           y += 6.5;
 
+          const itemCategory = item.category || item.lab || '-';
           doc.setFontSize(10);
           doc.setFont(undefined, 'normal');
-          doc.text(`Lab: ${item.lab}   |   Course: ${item.course}`, 14, y);
+          doc.text(`Category: ${itemCategory}   |   Course: ${item.course}`, 14, y);
           y += 5.5;
           doc.text(
             `Overall Rating: ${item.overallRating} / 5   |   Call for Interview Later?: ${item.callForInterview}`,
@@ -1171,7 +1203,7 @@ export default function App() {
         }
       }
 
-      const safeName = (client.clientName || 'Recruiter').replace(/\s+/g, '_');
+      const safeName = (client.clientName || 'Visitor').replace(/\s+/g, '_');
       doc.save(`DesignNXT_2026_Feedbacks_${safeName}.pdf`);
     } finally {
       setIsGeneratingPdf(false);
@@ -1181,6 +1213,11 @@ export default function App() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
+
+    if (!entry.studentName) {
+      setErrorMsg('Please select a student from the search list before submitting.');
+      return;
+    }
 
     if (!entry.overallRating) {
       setErrorMsg('Please select an overall star rating before submitting.');
@@ -1214,7 +1251,7 @@ export default function App() {
         company_studio: client.companyStudio.trim(),
         email_id: client.emailId.trim(),
         whatsapp_no: client.whatsappNo.trim(),
-        lab: entry.lab,
+        lab: entry.category,
         course: entry.course,
         student_name: entry.studentName,
         feedback: entry.feedback.trim(),
@@ -1235,7 +1272,7 @@ export default function App() {
             item.id === editingId
               ? {
                   id: editingId,
-                  lab: entry.lab,
+                  category: entry.category,
                   course: entry.course,
                   studentName: entry.studentName,
                   feedback: entry.feedback.trim(),
@@ -1256,7 +1293,7 @@ export default function App() {
 
         const newRecord = {
           id: data.id,
-          lab: entry.lab,
+          category: entry.category,
           course: entry.course,
           studentName: entry.studentName,
           feedback: entry.feedback.trim(),
@@ -1270,6 +1307,7 @@ export default function App() {
 
       setEditingId(null);
       setEntry(INITIAL_FEEDBACK);
+      setStudentSearch('');
       setPhotoFile(null);
       setPhotoPreview('');
       setUploadedPhotoUrl('');
@@ -1339,6 +1377,7 @@ export default function App() {
                 <div className="divide-y divide-[#0038A8]/15">
                   {submittedEntries.map((item, index) => {
                     const isCurrentlyEditing = editingId === item.id;
+                    const itemCategory = item.category || item.lab;
                     return (
                       <div
                         key={item.id}
@@ -1354,7 +1393,9 @@ export default function App() {
                               {index + 1}. {item.studentName}
                             </span>
                             <span className="text-xs px-2.5 py-0.5 rounded-md border border-[#0038A8]/30 text-[#0038A8] font-medium">
-                              {item.lab} • {item.course}
+                              {itemCategory === 'Post Graduates'
+                                ? 'Post Graduates'
+                                : `${itemCategory} • ${item.course}`}
                             </span>
                           </div>
 
@@ -1514,24 +1555,31 @@ export default function App() {
                     </h2>
                   </div>
 
-                  {/* Lab & Course Row */}
+                  {/* Category & Course Row */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-wider mb-1.5 text-[#0038A8]">
-                        Lab *
+                        Category *
                       </label>
                       <select
                         required
-                        value={entry.lab}
-                        onChange={(e) =>
-                          setEntry({ ...entry, lab: e.target.value, studentName: '' })
-                        }
+                        value={entry.category}
+                        onChange={(e) => {
+                          const nextCategory = e.target.value;
+                          setEntry({
+                            ...entry,
+                            category: nextCategory,
+                            course: nextCategory === 'Post Graduates' ? 'Post Graduates' : '',
+                            studentName: '',
+                          });
+                          setStudentSearch('');
+                        }}
                         className={lightInputClass}
                       >
-                        <option value="">Select Lab</option>
-                        {LABS.map((lab) => (
-                          <option key={lab} value={lab}>
-                            {lab}
+                        <option value="">Select Category</option>
+                        {CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat}>
+                            {cat}
                           </option>
                         ))}
                       </select>
@@ -1544,13 +1592,26 @@ export default function App() {
                       <select
                         required
                         value={entry.course}
-                        onChange={(e) =>
-                          setEntry({ ...entry, course: e.target.value, studentName: '' })
-                        }
+                        onChange={(e) => {
+                          const nextCourse = e.target.value;
+                          const autoCategory =
+                            nextCourse === 'Post Graduates'
+                              ? 'Post Graduates'
+                              : nextCourse
+                              ? 'Year 4'
+                              : entry.category;
+                          setEntry({
+                            ...entry,
+                            category: autoCategory,
+                            course: nextCourse,
+                            studentName: '',
+                          });
+                          setStudentSearch('');
+                        }}
                         className={lightInputClass}
                       >
                         <option value="">Select Course</option>
-                        {COURSES.map((course) => (
+                        {availableCourses.map((course) => (
                           <option key={course} value={course}>
                             {course}
                           </option>
@@ -1559,24 +1620,96 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* Student Name Dropdown */}
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider mb-1.5 text-[#0038A8]">
-                      Student Name *
-                    </label>
-                    <select
-                      required
-                      value={entry.studentName}
-                      onChange={(e) => setEntry({ ...entry, studentName: e.target.value })}
-                      className={lightInputClass}
-                    >
-                      <option value="">Select Student</option>
-                      {filteredStudents.map((student) => (
-                        <option key={student.id} value={student.name}>
-                          {student.name}
-                        </option>
-                      ))}
-                    </select>
+                  {/* Search-Match Student Name Picker */}
+                  <div ref={studentPickerRef} className="relative">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-[#0038A8]">
+                        Student Name *
+                      </label>
+                      <span className="text-[11px] font-semibold text-slate-500">
+                        {filteredStudents.length} matching
+                      </span>
+                    </div>
+
+                    <div className="relative">
+                      <Search className="w-4 h-4 text-[#0038A8]/60 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        required
+                        value={studentSearch}
+                        onFocus={() => setIsStudentDropdownOpen(true)}
+                        onChange={(e) => {
+                          setStudentSearch(e.target.value);
+                          setEntry({ ...entry, studentName: '' });
+                          setIsStudentDropdownOpen(true);
+                        }}
+                        placeholder="Type student name to search (e.g. Aaryan, Siddharth, Tanvi)..."
+                        className={`${lightInputClass} pl-10 pr-9`}
+                      />
+                      {studentSearch && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStudentSearch('');
+                            setEntry({ ...entry, studentName: '' });
+                            setIsStudentDropdownOpen(true);
+                          }}
+                          aria-label="Clear student search"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-[#F37021] cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    {isStudentDropdownOpen && (
+                      <ul className="absolute z-30 mt-1.5 w-full max-h-60 overflow-y-auto rounded-xl border-2 border-[#0038A8] bg-white shadow-xl divide-y divide-slate-100">
+                        {filteredStudents.length === 0 ? (
+                          <li className="px-4 py-3 text-xs text-slate-500">
+                            No matching students found. Try clearing Category/Course or check spelling.
+                          </li>
+                        ) : (
+                          filteredStudents.map((student) => {
+                            const isSelected = entry.studentName === student.name;
+                            return (
+                              <li key={student.id}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEntry({
+                                      ...entry,
+                                      category: student.category,
+                                      course: student.course,
+                                      studentName: student.name,
+                                    });
+                                    setStudentSearch(student.name);
+                                    setIsStudentDropdownOpen(false);
+                                  }}
+                                  className={`w-full text-left px-4 py-2.5 flex items-center justify-between gap-2 text-sm transition-colors cursor-pointer ${
+                                    isSelected
+                                      ? 'bg-[#F37021] text-white font-bold'
+                                      : 'hover:bg-[#0038A8]/10 text-[#0b1938]'
+                                  }`}
+                                >
+                                  <span className="font-semibold">{student.name}</span>
+                                  <span
+                                    className={`text-[11px] px-2 py-0.5 rounded font-medium shrink-0 ${
+                                      isSelected
+                                        ? 'bg-white/20 text-white'
+                                        : 'bg-slate-100 text-slate-600'
+                                    }`}
+                                  >
+                                    {student.category === 'Post Graduates'
+                                      ? 'Post Graduates'
+                                      : `${student.category} • ${student.course}`}
+                                  </span>
+                                </button>
+                              </li>
+                            );
+                          })
+                        )}
+                      </ul>
+                    )}
                   </div>
 
                   {/* Feedback Textarea */}
@@ -1796,3 +1929,4 @@ export default function App() {
     </div>
   );
 }
+

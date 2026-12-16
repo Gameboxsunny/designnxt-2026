@@ -353,7 +353,7 @@ function StageOneRegistrationView({
           <p className="text-xs text-white/80 mt-1.5 max-w-md mx-auto">
             {isVerified ? (
               <>
-                 Tap{' '}
+                 {' '}
                 <strong></strong> 
               </>
             ) : (

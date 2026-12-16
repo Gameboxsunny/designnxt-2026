@@ -353,8 +353,8 @@ function StageOneRegistrationView({
           <p className="text-xs text-white/80 mt-1.5 max-w-md mx-auto">
             {isVerified ? (
               <>
-                Your pass has been verified at the gate. Tap{' '}
-                <strong>Stage 02: Student Feedback</strong> below while exploring portfolios.
+                 Tap{' '}
+                <strong></strong> 
               </>
             ) : (
               <>
@@ -477,7 +477,7 @@ function StageOneRegistrationView({
               Industry Partner Registration
             </h1>
             <p className="text-xs mt-1 text-white/75">
-              Fill in your details to generate your instant DesignNXT 2026 entry QR badge.
+              
             </p>
           </div>
           <QrCode className="w-9 h-9 text-[#F37021] shrink-0" />

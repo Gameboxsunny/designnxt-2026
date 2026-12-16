@@ -348,7 +348,7 @@ function StageOneRegistrationView({
               Industry Partner Registration
             </h1>
             <p className="text-xs mt-1 text-white/75">
-              Fill in your details to generate your instant DesignNXT 2026 entry QR badge.
+              
             </p>
           </div>
           <QrCode className="w-9 h-9 text-[#F37021] shrink-0" />
